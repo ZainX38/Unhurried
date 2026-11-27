@@ -1,4 +1,4 @@
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from enum import Enum
 
 from unhurried.endpointer.completeness import extract_digits, FILLERS, NEGATIONS, YES_WORDS, ACCOUNT_DIGITS

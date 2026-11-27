@@ -25,7 +25,7 @@ class Baseline:
             self.silence_ms = 0
             return Decision(Action.CONTINUE, "speech")
 
-        # Waiting: Silence before speech, heard_speech = False
+        # No speech yet - Waiting: Silence before speech, heard_speech = False
         if not self.heard_speech:
             return Decision(Action.CONTINUE, "no speech yet")
 

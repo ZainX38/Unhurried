@@ -7,6 +7,7 @@ class Status(Enum):
     UNSURE = "UNSURE"          # can't tell
 
 
+# ============== User isnt finished from ending =============
 # Words that can't end a finished answer: the caller is mid-sentence.
 # Prepositions are included because an answer can't end on one ("I'm calling about").
 DANGLING = {
@@ -18,16 +19,19 @@ DANGLING = {
 # Hesitation sounds: the caller is thinking, not finished.
 FILLERS = {"um", "uh", "er", "erm", "hmm", "huh"}
 
+# =========== Handle spoken numbers ====================
 # Spoken digits. "oh" is zero when people read out numbers.
 DIGIT_WORDS = {
     "zero": "0", "oh": "0", "one": "1", "two": "2", "three": "3", "four": "4",
     "five": "5", "six": "6", "seven": "7", "eight": "8", "nine": "9",
 }
-ACCOUNT_DIGITS = 8
 
 # "double eight" = 88, "triple oh" = 000: common when UK callers read out numbers.
 REPEATS = {"double": 2, "triple": 3}
 
+HOMOPHONES = {"for": "4", "to": "2", "too": "2", "won": "1", "ate": "8"}
+
+# ================ Handle confirmations =====================
 YES_WORDS = {"yes", "yeah", "yep", "yup", "correct", "right"}
 NO_WORDS = {"no", "nope", "nah"}
 
@@ -35,6 +39,7 @@ NO_WORDS = {"no", "nope", "nah"}
 # because "not right" contains "right".
 NEGATIONS = NO_WORDS | {"not", "wrong"}
 
+# ====================== Handle dares ==============================
 MONTHS = {"january", "february", "march", "april", "may", "june", "july",
           "august", "september", "october", "november", "december"}
 # Ordinal day words. "twenty first" and "thirty first" are covered by "first".
@@ -43,11 +48,11 @@ DAY_WORDS = {"first", "second", "third", "fourth", "fifth", "sixth", "seventh", 
              "sixteenth", "seventeenth", "eighteenth", "nineteenth", "twentieth", "thirtieth"}
 YEAR_STARTS = {"nineteen", "twenty"}   # "nineteen ninety nine", "twenty twenty"
 
+# ========================= SLOTS ==================================
 # The Slots the dialogue and the eval manifest use, spelled exactly as in lines.csv.
 SLOTS = {"account_number", "date_of_birth", "reason", "confirm"}
 
-HOMOPHONES = {"for": "4", "to": "2", "too": "2", "won": "1", "ate": "8"}
-
+ACCOUNT_DIGITS = 8
 
 def is_digit_token(w: str) -> bool:
     """A real digit: a digit word ("four", "oh") or a numeral ("4", "4521")."""
@@ -67,20 +72,25 @@ def digits_in(words: list[str]) -> str:
     """The digits heard, in order: spoken digit words, numerals, "double"/"triple" repeats,
     and homophones used as digits"""
     out: list[str] = []
+
     for i, w in enumerate(words):
         if w in REPEATS:
             nxt = words[i + 1] if i + 1 < len(words) else ""
             digit = DIGIT_WORDS.get(nxt) or (nxt if len(nxt) == 1 and nxt.isdigit() else "")
+
             if digit:
                 # The next word adds itself once, so add the extra copies here.
                 out.append(digit * (REPEATS[w] - 1))
+
         elif w in DIGIT_WORDS:
             out.append(DIGIT_WORDS[w])
+
         elif w in HOMOPHONES:
             if is_digit_homophone(words, i):
                 out.append(HOMOPHONES[w])
         else:
             out.append("".join(ch for ch in w if ch.isdigit()))
+
     return "".join(out)
 
 
@@ -174,7 +184,7 @@ def completeness(transcript: str, slot: str) -> tuple[Status, str]:
     # Confirmation runs first: "no it's ..." is a correction, judged by its digits,
     # not by the general dangling-word check.
     if slot == "confirm":
-        # Skip hesitation at the start ("huh yes", "um no it's ...").
+        # Strip fillers from start ("huh yes", "um no it's ...").
         while words and words[0] in FILLERS:
             words = words[1:]
         if not words:
@@ -182,15 +192,19 @@ def completeness(transcript: str, slot: str) -> tuple[Status, str]:
 
         # No before yes: "that's not right" contains "right" but means no.
         neg_at = next((i for i, w in enumerate(words) if w in NEGATIONS), None)
+
+        # Looks what's after. For a correction e.g. like "No, it's 4 5 2 1…"
         if neg_at is not None:
             rest = words[neg_at + 1:]
             # Digits after the "no" mean a correction: judge it like an account number.
             if count_digits(rest) > 0:
                 status, reason = account_status(rest)
                 return status, f"correction: {reason}"
+            
             # "no it's", "no um": a correction is on its way.
             if rest and (rest[-1] in DANGLING or rest[-1] in FILLERS or rest[-1].endswith("-")):
                 return Status.INCOMPLETE, f"correction coming: ends with '{rest[-1]}'"
+            
             # A plain "no" or "that's not right": the answer itself is finished.
             return Status.COMPLETE, f"heard '{words[neg_at]}'"
 
@@ -200,11 +214,11 @@ def completeness(transcript: str, slot: str) -> tuple[Status, str]:
 
     last = words[-1]
 
-    # Ends on a hesitation sound: the caller is still thinking.
+    # Ends on a filler sound: the caller is still thinking.
     if last in FILLERS:
         return Status.INCOMPLETE, f"ends with filler '{last}'"
 
-    # Ends on a word that needs something after it: the caller isn't finished.
+    # Ends on dangling word: the caller isn't finished.
     # Except a homophone counted as a digit ("six for"): that's the last digit, not a preposition.
     counted_as_digit = slot == "account_number" and is_digit_homophone(words, len(words) - 1)
     if last in DANGLING and not counted_as_digit:

@@ -23,24 +23,38 @@ FORMATTED_SLOTS = {"account_number", "date_of_birth"}
 
 
 def is_restart(word: str) -> bool:
-    """A hyphenated restart: an earlier piece starts the final piece.
-    "m-m-my", "i-it's" and "4-4-4521" are restarts; "well-known" and "t-shirt" are not."""
+    '''A hyphenated restart if an earlier piece starts the final piece.
+    "m-m-my", "i-it's" and "4-4-4521" are restarts; "well-known" and "t-shirt" are not.'''
+
     pieces = word.split("-")
     last = pieces[-1]
     return bool(last) and any(p and last.startswith(p) for p in pieces[:-1])
 
 
 def is_digit_word(word: str) -> bool:
-    """"eight", "oh" or "8": doubled digits are normal in numbers ("8 8"), not a stammer."""
+    # Double digits dont count as stammer
     return word in DIGIT_WORDS or word.isdigit()
 
 
 def count_repetitions(transcript: str) -> int:
-    """Simple repetition count until clean-up exists: the same word twice in a row
-    ("my my") plus hyphenated restarts ("m-m-my" counts once). Doubled digits are
-    skipped, because account numbers often contain them."""
-    words = transcript.lower().split()
-    repeats = sum(1 for a, b in zip(words, words[1:]) if a == b and not is_digit_word(a))
+    '''Counts repetitions and restarts to see how much bonus to award'''
+
+    words = transcript.lower().split()  # Text --> list of words ["my", "my", "account", "m-m-number"]
+
+    # Pairs each word with the next one
+    # Pair each word with the word after it:
+    # ["my", "my", "account"] -> ("my", "my"), ("my", "account")
+    pairs = zip(words, words[1:])
+
+    repeats = 0
+    for current_word, next_word in pairs:
+        same_word = current_word == next_word
+        # Doubled digits ("eight eight") are normal in account numbers, not a stammer
+        is_digit = is_digit_word(current_word)
+
+        if same_word and not is_digit:
+            repeats += 1
+
     restarts = sum(1 for w in words if is_restart(w))
     return repeats + restarts
 
@@ -59,31 +73,36 @@ class Patient:
 
     def reset(self, expected_slot: str) -> None:
         """Start a new turn: store the slot, clear turn state, KEEP call memory."""
-        # A repetition in the turn that just finished counts for the rest of the call.
+        # Before wiping the turn, it checks if there was a repetition in the turn that just finished 
+        # and counts for the rest of the call
         if getattr(self, "repeated_this_turn", False):
             self.stammered_this_call = True
+
+        # TURN STATES (wiped by reset())
         self.expected_slot = expected_slot
         self.heard_speech = False
         self.silence_ms = 0
         self.turn_ms = 0                     # time since the turn started
-        self.repetitions_seen = 0
+        self.repetitions_seen = 0            # highest repetition count seen so far
         self.last_repetition_ms: int | None = None
-        self.repeated_this_turn = False
+        self.repeated_this_turn = False      # chechsk if there was any repetition in this turn
         self.prompted = False                # PROMPT only once per turn
         self.end_reason: str | None = None   # END is sticky until reset()
 
     def step(self, is_speech: bool, frame_ms: int, transcript: str | None) -> Decision:
         self.turn_ms += frame_ms
+
+        # Once the turn has ended, every later call returns END again until reset()
         if self.end_reason is not None:
             return Decision(Action.END, f"already ended: {self.end_reason}")
 
         # Watch for NEW repetitions on every frame. The transcript is cumulative, so
-        # only an increase in the count starts the window again.
+        # only an increase in the count starts the window again
         if transcript is not None:
             reps = count_repetitions(transcript)
             if reps > self.repetitions_seen:
                 self.repetitions_seen = reps
-                self.last_repetition_ms = self.turn_ms
+                self.last_repetition_ms = self.turn_ms  # Note when it happened for the 8s bonus
                 self.repeated_this_turn = True
 
         # 1. Speech: the caller is talking, so restart the silence count.
@@ -100,22 +119,31 @@ class Patient:
         self.silence_ms += frame_ms
         if transcript is None:
             status, clue = Status.UNSURE, "no transcript (timing only)"
+
         elif transcript.strip() == "" and self.expected_slot in FORMATTED_SLOTS:
             status, clue = Status.INCOMPLETE, "speech heard, no words yet"
+
         else:
             status, clue = completeness(transcript, self.expected_slot)
 
         # d. Incomplete: never end on silence. Prompt once, then keep listening.
+        # it prompts the user at 6s of silence
         if status is Status.INCOMPLETE:
             if self.silence_ms >= PROMPT_MS and not self.prompted:
                 self.prompted = True
                 return Decision(Action.PROMPT, f"still incomplete after {PROMPT_MS // 1000} s: {clue}")
             return Decision(Action.CONTINUE, f"silence {self.silence_ms}ms, incomplete: {clue}")
 
-        # e./f. How patient to be.
+        # e./f. Decided how patient to be.
+        # COMPLETE: 700ms with no bonuses
         if status is Status.COMPLETE:
             patience = self.complete_ms
             clue = f"complete: {clue}"
+
+        # UNSURE starts at 700ms and adds bonuses
+        # +1000 if a repetition appeared in last 8s
+        # +500 is user stammered in an earlier turn
+        # capped at 5000    
         else:
             patience, bonuses = self.base_ms, []
             if self.last_repetition_ms is not None and self.turn_ms - self.last_repetition_ms <= REPETITION_WINDOW_MS:
@@ -129,7 +157,7 @@ class Patient:
                 bonuses.append(f"capped at {CEILING_MS}")
             clue = f"unsure: {clue}" + (f" ({', '.join(bonuses)})" if bonuses else "")
 
-        # g. Compare silence with patience.
+        # g. Compare silence with patience and if lasted as long as patience, save reason and return END
         if self.silence_ms >= patience:
             self.end_reason = f"silence {self.silence_ms}ms >= patience {patience}ms: {clue}"
             return Decision(Action.END, self.end_reason)
