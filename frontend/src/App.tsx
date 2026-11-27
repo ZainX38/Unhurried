@@ -4,6 +4,7 @@ import { BotVoice } from "./voice";
 import { SAMPLE_SCRIPT, loadScript, runSampleCaller, type LoadedTurn } from "./sampleCaller";
 import { Keypad } from "./Keypad";
 import { startMic } from "./mic";
+import { PauseGate } from "./pause";
 
 // Keep the mic muted this long after the bot stops, for the speaker tail and room echo.
 const MUTE_TAIL_MS = 300;
@@ -87,9 +88,11 @@ export default function App() {
   const [view, dispatch] = useReducer(reduce, EMPTY);
   const [botSpeaking, setBotSpeaking] = useState(false);
   const [script, setScript] = useState<LoadedTurn[] | null>(null);
+  const [paused, setPaused] = useState(false);
 
   // Live objects of the current Call; refs because the sample caller reads them as it runs.
   const call = useRef<Call | null>(null);
+  const gate = useRef<PauseGate | null>(null);
   const voice = useRef<BotVoice | null>(null);
   const audio = useRef<AudioContext | null>(null);
   const abort = useRef<AbortController | null>(null);
@@ -112,9 +115,43 @@ export default function App() {
     voice.current?.cancel();
     call.current?.close();
     void audio.current?.close();
-    call.current = voice.current = audio.current = abort.current = null;
+    call.current = voice.current = audio.current = abort.current = gate.current = null;
     setBotSpeaking(false);
+    setPaused(false);
   }
+
+  // Pause stops everything the line could hear: frames (gate), the sample's playback and the
+  // mic worklet (AudioContext), and the bot's voice. No frames means no time passes on the line.
+  function setPause(on: boolean) {
+    const g = gate.current;
+    if (!g || g.paused === on) return;
+    if (on) {
+      g.pause();
+      voice.current?.pause();
+      void audio.current?.suspend();
+    } else {
+      void audio.current?.resume();
+      voice.current?.resume();
+      g.resume();
+    }
+    setPaused(on);
+  }
+  const togglePause = useRef(() => {});
+  togglePause.current = () => setPause(!gate.current?.paused);
+
+  // Space pauses or resumes, unless focus is on a control that already uses Space.
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.code !== "Space" || e.repeat || e.ctrlKey || e.metaKey || e.altKey) return;
+      const t = e.target as Element | null;
+      if (t?.closest("button, input, select, textarea, a[href], [tabindex], [contenteditable]")) return;
+      if (!gate.current) return;
+      e.preventDefault();
+      togglePause.current();
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, []);
 
   function hangUp(status = "Call ended.") {
     tearDown();
@@ -135,6 +172,7 @@ export default function App() {
       if (!speaking) quietSince.current = performance.now();
     });
     const ac = new AbortController();
+    const g = new PauseGate();
     const c = openCall(
       m,
       (e) => {
@@ -151,6 +189,7 @@ export default function App() {
     voice.current = v;
     abort.current = ac;
     call.current = c;
+    gate.current = g;
 
     try {
       await c.ready;
@@ -163,7 +202,7 @@ export default function App() {
       const muted = () => v.speaking || performance.now() - quietSince.current < MUTE_TAIL_MS;
       try {
         const stop = await startMic(ctx, (f) => {
-          if (!muted()) c.sendPcm(f);
+          if (!muted() && !g.paused) c.sendPcm(f);
         });
         if (ac.signal.aborted) stop(); // hung up while the permission prompt was open
         else stopMic.current = stop;
@@ -174,7 +213,10 @@ export default function App() {
     }
     if (s === "sample" && script) {
       await runSampleCaller(script, {
-        sendPcm: (f) => c.sendPcm(f),
+        sendPcm: (f) => {
+          if (!g.paused) c.sendPcm(f);
+        },
+        gate: g,
         stateCount: () => states.current,
         done: () => done.current,
         botQuiet: () => v.whenQuiet(),

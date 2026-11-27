@@ -7,6 +7,7 @@ import c2 from "../../eval/data/demo/C2.wav?url";
 import d1 from "../../eval/data/demo/D1.wav?url";
 import r2 from "../../eval/data/demo/R2.wav?url";
 import manifestCsv from "../../eval/data/demo/manifest.csv?raw";
+import type { PauseGate } from "./pause";
 
 export const SAMPLE_RATE = 16000;
 export const FRAME_SAMPLES = 512; // 32 ms
@@ -101,6 +102,8 @@ export function parseWav(buf: ArrayBuffer): Int16Array {
 
 export interface CallerHooks {
   sendPcm(frame: Int16Array): void;
+  /** While paused, nothing is sent and the caller's schedule stands still. */
+  gate: PauseGate;
   /** Counts state events so far; a new one means the bot has replied. */
   stateCount(): number;
   done(): boolean;
@@ -120,7 +123,7 @@ export interface CallerHooks {
 export async function runSampleCaller(script: LoadedTurn[], h: CallerHooks): Promise<void> {
   const stopped = () => h.signal.aborted || h.done();
   try {
-    await waitUntil(() => h.stateCount() > 0, h.signal); // the greeting has arrived
+    await waitUntil(() => h.stateCount() > 0, h); // the greeting has arrived
     let replays = 0;
     for (let i = 0; i < script.length; ) {
       const turn = script[i];
@@ -171,15 +174,19 @@ const frameCount = (pcm: Int16Array) => Math.floor(pcm.length / FRAME_SAMPLES);
 const frameAt = (pcm: Int16Array, k: number) =>
   pcm.subarray(k * FRAME_SAMPLES, (k + 1) * FRAME_SAMPLES);
 
-/** Sends frame k at start + k * 32 ms; catches up if a timer fires late. */
+/**
+ * Sends frame k at start + k * 32 ms; catches up if a timer fires late.
+ * A pause moves `start` forward by its length, so resuming sends no burst of catch-up frames.
+ */
 async function streamFrames(
   h: CallerHooks,
   frame: (k: number) => Int16Array | null,
   stop: () => boolean,
 ): Promise<void> {
-  const start = performance.now();
+  let start = performance.now();
   let k = 0;
   for (;;) {
+    start += await h.gate.held(h.signal);
     while (k * FRAME_MS <= performance.now() - start) {
       if (stop()) return;
       const f = frame(k);
@@ -212,6 +219,9 @@ function playOutLoud(ctx: AudioContext, pcm: Int16Array): { stop(): void } {
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
-async function waitUntil(cond: () => boolean, signal: AbortSignal): Promise<void> {
-  while (!cond() && !signal.aborted) await sleep(50);
+async function waitUntil(cond: () => boolean, h: CallerHooks): Promise<void> {
+  while (!cond() && !h.signal.aborted) {
+    await h.gate.held(h.signal);
+    await sleep(50);
+  }
 }
