@@ -65,22 +65,41 @@ const MODE_HINT: Record<Mode, string> = {
   patient: "Waits through pauses until your answer is complete.",
 };
 const ACTION_LABEL = { CONTINUE: "Listening", END: "Turn ended", PROMPT: "Still listening" } as const;
-const SLOT_LABEL: Record<string, string> = {
-  account_number: "your account number",
-  date_of_birth: "your date of birth",
-  confirm: "a yes or no",
-  reason: "your reason for calling",
-};
-
 const secs = (ms: number) => `${(ms / 1000).toFixed(1)} s`;
 
-// Silence as a share of patience, read from the reason the panel already shows
-// ("silence 400ms < patience 1700ms", or Baseline's "silence 400ms < 700ms"). null hides the bar.
-function silenceBar(reason: string): number | null {
-  const m = /silence (\d+)ms [<>]=? (?:patience )?(\d+)ms/.exec(reason);
-  if (!m || Number(m[2]) <= 0) return null;
-  return Math.min(1, Number(m[1]) / Number(m[2]));
+interface SilenceBar {
+  share: number; // silence as a share of the limit, 0..1
+  silenceMs: number;
+  limitMs: number;
+  limitName: "patience" | "cut-off";
 }
+
+// Read from the reason the panel already shows ("silence 400ms < patience 1700ms",
+// or Baseline's "silence 400ms < 700ms"). null hides the bar.
+function silenceBar(reason: string): SilenceBar | null {
+  const m = /silence (\d+)ms [<>]=? (patience )?(\d+)ms/.exec(reason);
+  if (!m || Number(m[3]) <= 0) return null;
+  const silenceMs = Number(m[1]);
+  const limitMs = Number(m[3]);
+  return {
+    share: Math.min(1, silenceMs / limitMs),
+    silenceMs,
+    limitMs,
+    limitName: m[2] ? "patience" : "cut-off",
+  };
+}
+
+const PauseIcon = () => (
+  <svg className="icon" viewBox="0 0 16 16" aria-hidden="true">
+    <rect x="3" y="2" width="3.5" height="12" rx="1" />
+    <rect x="9.5" y="2" width="3.5" height="12" rx="1" />
+  </svg>
+);
+const PlayIcon = () => (
+  <svg className="icon" viewBox="0 0 16 16" aria-hidden="true">
+    <path d="M4 2.5v11a.8.8 0 0 0 1.2.7l9-5.5a.8.8 0 0 0 0-1.4l-9-5.5A.8.8 0 0 0 4 2.5z" />
+  </svg>
+);
 
 export default function App() {
   const [mode, setMode] = useState<Mode>("baseline");
@@ -242,17 +261,65 @@ export default function App() {
   const bar = now ? silenceBar(now.reason) : null;
 
   return (
-    <main>
-      <header className="masthead">
-        <h1>Unhurried</h1>
-        <p className="tagline">A phone line that doesn't cut off callers who stammer.</p>
+    <div className="app">
+      <header className="topbar">
+        <h1 className="brand">
+          <svg className="mark" viewBox="0 0 16 16" aria-hidden="true">
+            <path d="M2 8h1.5M5.5 5.5v5M9 3v10M12.5 6v4" />
+          </svg>
+          Unhurried
+        </h1>
       </header>
 
-      {/* DOM order = reading and Tab order on one column; desktop places these in two columns with grid areas */}
-      <div className="layout">
-        <section className="card call-card" aria-label="Call controls">
+      {/* DOM order = reading and Tab order on one column (Line, Call, Why, Northwind, Keypad).
+          Wider screens place the same sections in columns with grid areas. */}
+      <main className="layout">
+        <fieldset className="panel line-panel">
+          <legend className="label">Line</legend>
+          <div className="choices">
+            {(["baseline", "patient"] as Mode[]).map((m) => (
+              <label key={m} className="choice">
+                <input
+                  type="radio"
+                  name="mode"
+                  value={m}
+                  checked={mode === m}
+                  onChange={() => chooseMode(m)}
+                />
+                <span className="choice-name">{MODE_LABEL[m]}</span>
+                <span className="choice-hint">{MODE_HINT[m]}</span>
+              </label>
+            ))}
+          </div>
+        </fieldset>
+
+        <section className="panel call-panel" aria-label="Call">
+          {view.inCall ? (
+            <div className="call-actions">
+              <button
+                className={paused ? "btn pause resume" : "btn pause"}
+                onClick={() => setPause(!paused)}
+                aria-keyshortcuts="Space"
+              >
+                {paused ? <PlayIcon /> : <PauseIcon />}
+                {paused ? "Resume" : "Pause"}
+                <kbd>Space</kbd>
+              </button>
+              <button className="btn hangup" onClick={() => hangUp()}>
+                Hang up
+              </button>
+            </div>
+          ) : (
+            <button
+              className="btn call"
+              onClick={() => void startCall(mode, source)}
+              disabled={source === "sample" && !script}
+            >
+              Call Northwind Energy
+            </button>
+          )}
           <fieldset className="source">
-            <legend className="card-label">Caller</legend>
+            <legend className="sr-only">Caller</legend>
             <label>
               <input
                 type="radio"
@@ -261,7 +328,7 @@ export default function App() {
                 onChange={() => setSource("sample")}
                 disabled={view.inCall}
               />
-              <span>Play sample caller (recorded, with a stammer)</span>
+              <span>Sample caller, with a stammer</span>
             </label>
             <label>
               <input
@@ -271,62 +338,45 @@ export default function App() {
                 onChange={() => setSource("mic")}
                 disabled={view.inCall}
               />
-              <span>My microphone (use headphones)</span>
+              <span>My microphone (headphones)</span>
             </label>
           </fieldset>
-          {view.inCall ? (
-            <button className="big hangup" onClick={() => hangUp()}>
-              Hang up
-            </button>
-          ) : (
-            <button
-              className="big call"
-              onClick={() => void startCall(mode, source)}
-              disabled={source === "sample" && !script}
-            >
-              Call Northwind Energy
-            </button>
-          )}
           <p className="status" role="status">
-            {view.status}
-            {view.turnLabel && <> · {view.turnLabel}</>}
+            {paused ? (
+              "Paused. Nothing is sent to the line, so no time passes."
+            ) : (
+              <>
+                {view.status}
+                {view.turnLabel && <> · {view.turnLabel}</>}
+              </>
+            )}
           </p>
         </section>
 
-        <section className="card line-card">
-          <fieldset className="mode" aria-describedby="mode-hint">
-            <legend className="card-label">Line</legend>
-            <div className="segmented">
-              {(["baseline", "patient"] as Mode[]).map((m) => (
-                <label key={m} className={mode === m ? "chosen" : ""}>
-                  <input
-                    type="radio"
-                    name="mode"
-                    value={m}
-                    checked={mode === m}
-                    onChange={() => chooseMode(m)}
-                  />
-                  <span>{MODE_LABEL[m]}</span>
-                </label>
-              ))}
-            </div>
-            <p className="mode-hint" id="mode-hint">{MODE_HINT[mode]}</p>
-          </fieldset>
-        </section>
-
-        <section className="card why" aria-labelledby="why-h">
-          <h2 id="why-h" className="card-label">Why it's waiting</h2>
+        <section className="panel why" aria-labelledby="why-h">
+          <div className="why-head">
+            <h2 id="why-h">Why it's waiting</h2>
+            {paused && <span className="paused-chip">Paused</span>}
+          </div>
           <div className="live">
             {now ? (
               <>
-                <p className={`action action-${now.action.toLowerCase()}`}>{ACTION_LABEL[now.action]}</p>
-                <p className="reason">{now.reason}</p>
+                <p className={`action tone-${now.action.toLowerCase()}`}>{ACTION_LABEL[now.action]}</p>
+                <p className="reason mono">{now.reason}</p>
                 {bar && (
-                  <div className="silence-bar" aria-hidden="true">
-                    <div
-                      className={now.action === "END" ? "fill fill-end" : "fill"}
-                      style={{ width: `${bar * 100}%` }}
-                    />
+                  <div className="meter" aria-hidden="true">
+                    <div className="track">
+                      <div
+                        className={now.action === "END" ? "fill fill-end" : "fill"}
+                        style={{ width: `${bar.share * 100}%` }}
+                      />
+                    </div>
+                    <div className="meter-legend mono">
+                      <span>{secs(bar.silenceMs)} silence</span>
+                      <span>
+                        {secs(bar.limitMs)} {bar.limitName}
+                      </span>
+                    </div>
                   </div>
                 )}
                 {botSpeaking && <p className="muted-note">Bot speaking, caller audio muted</p>}
@@ -338,19 +388,40 @@ export default function App() {
           <div className="last-stop">
             {stop ? (
               <>
-                <p className={`stop-head action-${stop.action.toLowerCase()}`}>
+                <p className={`stop-head tone-${stop.action.toLowerCase()}`}>
                   Last {stop.action === "END" ? "turn end" : "prompt"} at {secs(stop.t_ms)}
                 </p>
-                <p className="stop-reason">{stop.reason}</p>
+                <p className="stop-reason mono">{stop.reason}</p>
               </>
             ) : (
               <p className="stop-head empty">No turn end or prompt yet.</p>
             )}
           </div>
+
+          <dl className="heard" aria-label="Heard">
+            <div>
+              <dt className="label">Heard, raw</dt>
+              <dd className="transcript raw mono">{view.transcript || "…"}</dd>
+            </div>
+            <div>
+              <dt className="label">Heard, clean</dt>
+              <dd className="transcript">{view.clean || "…"}</dd>
+            </div>
+          </dl>
+          {Object.keys(view.slots).length > 0 && (
+            <dl className="slots">
+              {Object.entries(view.slots).map(([k, val]) => (
+                <div key={k}>
+                  <dt>{k.replace(/_/g, " ")}</dt>
+                  <dd className="mono">{val}</dd>
+                </div>
+              ))}
+            </dl>
+          )}
         </section>
 
-        <section className="card bot-card" aria-labelledby="bot-h">
-          <h2 id="bot-h" className="card-label">Northwind Energy</h2>
+        <section className="panel bot-panel" aria-labelledby="bot-h">
+          <h2 id="bot-h" className="label">Northwind Energy</h2>
           {/* column-reverse keeps the scroll pinned to the newest line, no script needed */}
           <div className="bot-scroll" tabIndex={0} aria-labelledby="bot-h">
             {view.botLines.length === 0 && <p className="empty">The bot's lines appear here.</p>}
@@ -363,32 +434,7 @@ export default function App() {
         </section>
 
         <Keypad disabled={!view.inCall} onSend={(d) => call.current?.sendKeypad(d)} />
-
-        <section className="card heard-card" aria-labelledby="heard-h">
-          <h2 id="heard-h" className="card-label">Heard</h2>
-          <dl className="heard">
-            <div>
-              <dt>Raw</dt>
-              <dd className="transcript raw">{view.transcript || "…"}</dd>
-            </div>
-            <div>
-              <dt>Clean</dt>
-              <dd className="transcript">{view.clean || "…"}</dd>
-            </div>
-          </dl>
-          {view.expectedSlot && <p className="slot">Waiting for {SLOT_LABEL[view.expectedSlot] ?? view.expectedSlot}.</p>}
-          {Object.keys(view.slots).length > 0 && (
-            <dl className="slots">
-              {Object.entries(view.slots).map(([k, val]) => (
-                <div key={k}>
-                  <dt>{k.replace(/_/g, " ")}</dt>
-                  <dd>{val}</dd>
-                </div>
-              ))}
-            </dl>
-          )}
-        </section>
-      </div>
-    </main>
+      </main>
+    </div>
   );
 }

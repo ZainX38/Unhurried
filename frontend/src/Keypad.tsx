@@ -22,10 +22,9 @@ export function Keypad({ disabled, onSend }: { disabled: boolean; onSend: (digit
   };
 
   return (
-    <section className="card keypad" aria-labelledby="keypad-h" onKeyDown={onKey}>
-      <h2 id="keypad-h" className="card-label">Keypad</h2>
-      <p className="hint">During a call, type your account number, or 1 for yes and 2 for no.</p>
-      <output className="typed" aria-live="polite" aria-label="Typed digits">
+    <section className="panel keypad" aria-labelledby="keypad-h" onKeyDown={onKey}>
+      <h2 id="keypad-h" className="label">Keypad</h2>
+      <output className="typed mono" aria-live="polite" aria-label="Typed digits">
         {digits || " "}
       </output>
       <div className="keys">
@@ -34,7 +33,7 @@ export function Keypad({ disabled, onSend }: { disabled: boolean; onSend: (digit
             {k}
           </button>
         ))}
-        <button onClick={() => setDigits("")} disabled={disabled || !digits} aria-label="Clear digits">
+        <button className="clear" onClick={() => setDigits("")} disabled={disabled || !digits} aria-label="Clear digits">
           Clear
         </button>
         <button onClick={() => add("0")} disabled={disabled}>
