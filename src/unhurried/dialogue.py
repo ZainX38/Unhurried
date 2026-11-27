@@ -62,7 +62,7 @@ class Reply:
 class Dialogue:
     def __init__(self) -> None:
         self.state = State.GREETING
-        self.slots: dict[str, str] = {}
+        self.slots: dict[str, str] = {}     # Confirmed answers: account number, date of birth, intent
         self.retries = 0        # Re pompts used for the current question
         self.pending = ""       # Heard but not yet confirmed, moves into slot on "yes "
 
@@ -77,6 +77,7 @@ class Dialogue:
 
     def _failed(self, reprompt: str, fallback: str, slot: str) -> Reply:
         # A failed answer: re prompt once, then offer the fallback, then hand over
+        # Every failes answer adds +1 ro retries
         # The caller is never stuck in a loop
         self.retries += 1
 
@@ -101,7 +102,7 @@ class Dialogue:
         return Reply(f"I heard {readback}. Is that right?", "confirm", self.state)
 
     def _answer(self, text: str) -> str | None:
-        # 'yes', 'no' or None. 'No' wins: "no that's not right" contains "right" 
+        # returns 'yes', 'no' or None. 'No' wins: "no that's not right" contains "right" 
         words = [w.strip(",.") for w in text.lower().split()]
 
         if any(w in NEGATIONS for w in words):
@@ -181,7 +182,8 @@ class Dialogue:
                 return self._failed("No rush. What's your date of birth?",
                                     "Take your time. Just say the day, month and year.",
                                     "date_of_birth")
-            
+
+            # If fine, read words back to user and read them back
             self.pending = " ".join(words)
             self.state = State.CONFIRM_DOB
             self.retries = 0
@@ -214,6 +216,8 @@ class Dialogue:
             )
                 
         if self.state is State.REASON:
+            # A keyword match puts you through to that team, and the call is DONE
+            
             intent = find_intent(text)
 
             if intent is not None:

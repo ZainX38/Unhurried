@@ -115,8 +115,11 @@ class Patient:
         if not self.heard_speech:
             return Decision(Action.CONTINUE, "no speech yet")
 
-        # 3. Silence after speech: what do the words say?
+        # Time only moves forward through the frame length passed in. So I can replay 
+        # thousands of frames faster than real time in my evaluation
         self.silence_ms += frame_ms
+
+        # 3. Silence after speech: what the words mean for the question asked and gets one of
         if transcript is None:
             status, clue = Status.UNSURE, "no transcript (timing only)"
 

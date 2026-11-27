@@ -135,7 +135,9 @@ def has_year(words: list[str]) -> bool:
 
 ORDINAL_ENDINGS = ("th", "st", "nd", "rd")
 
-
+# Before: a rule that any word ending in "th" before the month is a day. But "birth" ends in "th", so 
+# "my date of birth is March" would count as having a day. It narrowed the rule to just the word 
+# before the month and added a test.
 def ordinal_before_month(words: list[str], month_at: int | None) -> bool:
     """An ordinal-shaped word right before the month ("fortieth march", "the fortieth of march") is a day,
     valid or not: STT mishears days ("fourteenth" -> "fortieth"), and checking validity is the read-back's job.
@@ -168,7 +170,8 @@ def dob_status(words: list[str]) -> tuple[Status, str]:
         return Status.INCOMPLETE, "missing " + ", ".join(missing)
     return Status.COMPLETE, "day, month, year"
 
-
+# Rules over an LLM because this runs on every silent frame. Rules take microseconds, 
+# a model call would add hundreds of milliseconds and make everyone wait
 def completeness(transcript: str, slot: str) -> tuple[Status, str]:
     # A misspelled slot must fail loudly: silently returning UNSURE would switch the rules off.
     if slot not in SLOTS:

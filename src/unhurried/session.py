@@ -54,20 +54,26 @@ def state_name(state: Any) -> str:
 
 class Session:
     def __init__(self, endpointer: Endpointer, stt: STT, dialogue: Dialogue) -> None:
+        # 1. The parts that are wired together
         self.endpointer = endpointer
         self.stt = stt
         self.dialogue = dialogue
-        self.done = False
-        self.t_ms = 0                                   # Call time, from frame count
+
+
+        self.done = False   # Becomes true when call reaches DONE
+        self.t_ms = 0                                   # Call time for whole call, from frame count
         self._buffer = np.zeros(0, dtype=np.float32)    # leftover samples < one frame
-        self._last_text = ""
+        self._last_text = ""    # last transcript sent, so it only sends a new one when words change
 
     def start(self) -> list[Event]:
         """Greet the caller and ask the first question."""
         return self._apply(self.dialogue.start())
 
     def feed(self, samples: np.ndarray) -> list[Event]:
-        """Any number of 16 kHz float samples; processed in whole 32 ms frames."""
+        """Audio arrives in chunks of any size, but the pipeline needs exact 32 ms frames.
+        So it adds the new samples to a buffer, cuts off whole frames one at a time, 
+        and keeps the leftover for next time."""
+
         self._buffer = np.concatenate([self._buffer, np.asarray(samples, dtype=np.float32)])
         events: list[Event] = []
         while len(self._buffer) >= FRAME_SAMPLES and not self.done:
@@ -82,28 +88,36 @@ class Session:
         return self._apply(self.dialogue.on_keypad(digits))
 
     def _step(self, frame: np.ndarray) -> list[Event]:
-        self.t_ms += FRAME_MS
-        speech = is_speech(frame)
-        self.stt.feed(frame)
-        text = self.stt.transcript()
+        self.t_ms += FRAME_MS           # Tick
+        speech = is_speech(frame)       # VAD: speech or silence
+        self.stt.feed(frame)            # Vosk hears frame
+        text = self.stt.transcript()    # words so far
 
         events: list[Event] = []
+
+        # Words are only sent when they change
         if text != self._last_text:
             self._last_text = text
             events.append({"type": "transcript", "text": text, "clean": clean(text)})
 
+        # The endpointer decides
         decision = self.endpointer.step(speech, FRAME_MS, text)
         events.append({"type": "decision", "action": decision.action.value,
                        "reason": decision.reason, "t_ms": self.t_ms})
 
+        # PROMPT: Prompts the user
         if decision.action is Action.PROMPT:
             events.append({"type": "bot", "line": TAKE_YOUR_TIME})
+
+        # END: move to dialogue
         elif decision.action is Action.END:
             events += self._apply(self.dialogue.on_turn(clean(text)))
+            
         return events
 
     def _apply(self, reply: Reply) -> list[Event]:
-        """Say the reply and start a new Turn for the Slot it asks for."""
+        """Say the reply and start a new Turn for the Slot it asks for. 
+        Resets endpointer with new Slot and resets Vosk """
         self.endpointer.reset(reply.expected_slot)
         self.stt.reset()
         self._last_text = ""
