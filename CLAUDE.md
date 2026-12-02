@@ -21,6 +21,13 @@ Current work: adding Jev (TypeSafe AI's turn-end model) to cut reason-slot cut-o
 - The Jev key is in the `JEV_API_KEY` environment variable. Read it with `os.environ`. Never open `.env` or print the key.
 - No other API keys or LLMs in the decision path.
 
+## Jev API
+
+- `POST https://api.typesafe.ai/v1/systemone`, header `Authorization: Bearer <JEV_API_KEY>`, model `jev-latest`.
+- Request: `state` (the transcript) and `questions`. Use one question, `finished`, of type `noul` (TypeSafe's yes/no type; the Vercel SDK calls it `boolean`), asking "Has the caller finished their answer?".
+- The reply gives a probability for each question. Exact response field names are not confirmed yet: check them with one real call (show the response shape only, never the key) before writing the parser.
+- Tests never call the real API: fake the network layer.
+
 ## Commands
 
 - Tests: `uv run pytest`
@@ -44,13 +51,6 @@ Current work: adding Jev (TypeSafe AI's turn-end model) to cut reason-slot cut-o
 - Disfluency must never feed any fraud, risk or scoring logic. Send Jev only the transcript.
 - Don't add word rules just to fix a specific clip. A rule must hold as a general principle.
 
-## Tickets (after a grill)
-
-- Vertical slices only: each ticket works end to end and can be demoed on its own.
-- Ticket 1 is the thinnest happy path. Then failures, then edge cases/races, then eval. Docs go in the ticket that needs them.
-- Each ticket: title, blocked by, delivers (2–4 bullets), tests (what proves it), done when.
-- Include the decisions from the grill and nothing that wasn't decided.
-
 ## Git
 
 - Work on the feature branch only. Never commit to, merge into or check out `main`. Never push.
@@ -65,3 +65,12 @@ Current work: adding Jev (TypeSafe AI's turn-end model) to cut reason-slot cut-o
 ## Out of scope (don't build unless I ask)
 
 Barge-in, SEP-28k evaluation (ticket 10), business dashboard, other LLM features, Piper TTS.
+
+## Tickets (after a grill)
+
+- Vertical slices only: each ticket works end to end and can be demoed on its own.
+- Ticket 1 is the thinnest happy path. Then failures, then edge cases/races, then eval. Docs go in the ticket that needs them.
+- Each ticket: title, blocked by, delivers (2–4 bullets), tests (what proves it), done when.
+- Include the decisions from the grill and nothing that wasn't decided.
+- Ticket 1 includes the safety test ("never ends sooner", every slot) and a basic timeout, so the live demo can't hang.
+- No new dependencies unless I approve them.
