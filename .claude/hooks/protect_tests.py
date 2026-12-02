@@ -1,4 +1,8 @@
-"""PreToolUse hook: protect what tests CHECK, not how they set things up.
+"""PreToolUse hook: protect what COMMITTED tests check, not how they set things up.
+
+Only checks that are already committed (in git HEAD) are locked. Tests Claude has
+just written and you haven't committed yet can still be fixed freely, so writing
+the red tests doesn't stop and ask you. Commit the tests = lock them.
 
 Blocked in test files:
   - removing or changing any line with `assert`, `pytest.raises` or `parametrize`
@@ -8,7 +12,7 @@ Allowed: adding new tests, and changing setup lines (fixtures, fakes, helpers).
 Limit: only the line containing `assert` is protected, not continuation lines
 of a multi-line assert.
 """
-import json, os, re, sys
+import json, os, re, subprocess, sys
 from collections import Counter
 
 data = json.load(sys.stdin)
@@ -29,6 +33,13 @@ def block(msg):
 PROTECTED = re.compile(r"\bassert\b|pytest\.raises|parametrize|^\s*def test_")
 SKIP = re.compile(r"pytest\.mark\.(skip|xfail)|pytest\.skip\(|unittest\.skip")
 
+def committed_lines(path):
+    """Lines of this file as committed in HEAD (empty if new or not in git)."""
+    folder = os.path.dirname(os.path.abspath(path)) or "."
+    r = subprocess.run(["git", "show", "HEAD:./" + os.path.basename(path)], cwd=folder,
+                       capture_output=True, text=True, encoding="utf-8", errors="replace")
+    return lines(r.stdout) if r.returncode == 0 else Counter()
+
 def lines(text):
     return Counter(l.strip() for l in text.splitlines() if l.strip())
 
@@ -46,11 +57,13 @@ elif tool == "Write":
 else:
     sys.exit(0)
 
+committed = committed_lines(path)
+
 for old, new in pairs:
     removed = lines(old) - lines(new)
     added = lines(new) - lines(old)
     for line in removed:
-        if PROTECTED.search(line):
+        if PROTECTED.search(line) and line in committed:
             block(f"this edit removes or changes a check in {name}: `{line[:80]}`.")
     for line in added:
         if SKIP.search(line):
