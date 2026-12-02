@@ -1,0 +1,21 @@
+file,group,line,slot,transcript,true_end_ms,piece_ends_ms,piece_texts,notes
+clips/fluent/A1.wav,fluent,A1,account_number,My account number is 4 5 2 1 8 8 3 0,7671,2220;4940;7671,My account number is|4 5 2 1|8 8 3 0,
+clips/fluent/A2.wav,fluent,A2,account_number,It's 7 3 0 9 1 1 6 4,5029,970;3127;5029,It's|7 3 0 9|1 1 6 4,
+clips/fluent/A3.wav,fluent,A3,account_number,"Yes, my account number is 2 6 0 4 9 9 1 8",7192,2640;5010;7192,"Yes, my account number is|2 6 0 4|9 9 1 8",
+clips/stammered/A3_v1.wav,stammered,A3,account_number,"Yes, my account number is 2 6 0 4 9 9 1 8",8287,2640;6105;8287,"Yes, my account number is|2 6 0 4|9 9 1 8",block_start_ms=2970;burst_ms=90;silence_ms=1005
+clips/stammered/A3_v2.wav,stammered,A3,account_number,"Yes, my account number is 2 6 0 4 9 9 1 8",8495,2640;6313;8495,"Yes, my account number is|2 6 0 4|9 9 1 8",block_start_ms=2970;burst_ms=138;silence_ms=1165
+clips/stammered/A3_v3.wav,stammered,A3,account_number,"Yes, my account number is 2 6 0 4 9 9 1 8",8854,2640;6672;8854,"Yes, my account number is|2 6 0 4|9 9 1 8",block_start_ms=2970;burst_ms=74;silence_ms=1588
+clips/fluent/A4.wav,fluent,A4,account_number,"Okay, it's 8 1 5 5 3 0 2 7",6700,1710;4315;6700,"Okay, it's|8 1 5 5|3 0 2 7",
+clips/fluent/D1.wav,fluent,D1,date_of_birth,My date of birth is the fourteenth of March nineteen ninety nine,5994,2210;4263;5994,My date of birth is|the fourteenth of March|nineteen ninety nine,
+clips/fluent/R1.wav,fluent,R1,reason,I'm calling about my last bill,2887,1740;2887,I'm calling about|my last bill,
+clips/stammered/R1_v1.wav,stammered,R1,reason,I'm calling about my last bill,5760,1740;5760,I'm calling about|my last bill,block_start_ms=2037;burst_ms=78;silence_ms=2795
+clips/stammered/R1_v2.wav,stammered,R1,reason,I'm calling about my last bill,5470,1740;5470,I'm calling about|my last bill,block_start_ms=2037;burst_ms=142;silence_ms=2441
+clips/stammered/R1_v3.wav,stammered,R1,reason,I'm calling about my last bill,4652,1740;4652,I'm calling about|my last bill,block_start_ms=2037;burst_ms=133;silence_ms=1632
+clips/fluent/R2.wav,fluent,R2,reason,I want to set up a payment plan,2836,1490;2836,I want to set up|a payment plan,
+clips/stammered/R2_v1.wav,stammered,R2,reason,I want to set up a payment plan,4741,1490;4741,I want to set up|a payment plan,block_start_ms=1676;burst_ms=150;silence_ms=1755
+clips/stammered/R2_v2.wav,stammered,R2,reason,I want to set up a payment plan,4886,1490;4886,I want to set up|a payment plan,block_start_ms=1676;burst_ms=106;silence_ms=1944
+clips/stammered/R2_v3.wav,stammered,R2,reason,I want to set up a payment plan,4135,1490;4135,I want to set up|a payment plan,block_start_ms=1676;burst_ms=114;silence_ms=1185
+clips/fluent/C1.wav,fluent,C1,confirm,"Yes, that's right.",1540,1540,"Yes, that's right.",
+clips/stammered/C1_v1.wav,stammered,C1,confirm,"Yes, that's right.",4475,4475,"Yes, that's right.",block_start_ms=500;burst_ms=111;silence_ms=2824
+clips/stammered/C1_v2.wav,stammered,C1,confirm,"Yes, that's right.",3809,3809,"Yes, that's right.",block_start_ms=500;burst_ms=134;silence_ms=2135
+clips/stammered/C1_v3.wav,stammered,C1,confirm,"Yes, that's right.",4439,4439,"Yes, that's right.",block_start_ms=500;burst_ms=123;silence_ms=2776

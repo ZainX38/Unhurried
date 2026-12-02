@@ -11,14 +11,15 @@ def block(msg):
     sys.exit(2)
 
 if tool == "Read":
-    if inp.get("file_path", "").endswith(".env"):
+    if re.search(r"(^|[\\/])\.env(\.[\w.-]+)?$", inp.get("file_path", "")):
         block("don't read .env. The key is in JEV_API_KEY; use os.environ in code.")
     sys.exit(0)
 
 cmd = inp.get("command", "")
 
 # 1. Secrets: never print the key or dump the environment
-if re.search(r"\.env\b|JEV_API_KEY|\bprintenv\b|^\s*env\s*$|\bset\s*$", cmd):
+if re.search(r"\.env\b|JEV_API_KEY|\bprintenv\b|^\s*env\s*$|\bset\s*$"
+             r"|\benv:|print\(.*\benviron\b(?!\[)", cmd, re.I):
     block("this command could print the API key. Read it in code with os.environ instead.")
 
 # 2. Git: no pushing, no touching main

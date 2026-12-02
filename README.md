@@ -68,16 +68,33 @@ npm run dev
 - Try Baseline (previous model, which cuts off people who stammer)
 - Try Unhurried, which waits when the answer isn't finished and gives people who stammer time
 
-## Tests and Rebuild the data and re-run the evaluation
+## Tests and evaluation
 
 ```shell
 uv run pytest
 ```
 
+**Full evaluation** (about 7 minutes; run before merging):
+
 ```shell
-uv run python -m eval.make_data            # builds test clips from eval/data/recordings/ (fixed seed)
+uv run python -m eval.make_data            # rebuilds test clips from eval/data/recordings/ (fixed seed); only if recordings changed
 uv run python -m eval.sweep --stt vosk     # Baseline sweep + Unhurried, oracle and Vosk transcripts
 ```
+
+**Quick check** (seconds; oracle transcripts, all clips):
+
+```shell
+uv run python -m eval.run --endpointer patient --stt oracle --out tmp_results
+```
+
+**Quick before/after check** on `eval/data/manifest_quick.csv` (20 clips: the hard cases plus fluent controls). Run "before" on the code before your change, then "after", and compare the two folders:
+
+```shell
+uv run python -m eval.run --endpointer patient --stt oracle --manifest eval/data/manifest_quick.csv --out tmp_before
+uv run python -m eval.run --endpointer patient --stt oracle --manifest eval/data/manifest_quick.csv --out tmp_after
+```
+
+Use `--stt vosk` instead of `oracle` to include real speech recognition (under a minute on the quick set). `tmp_*` folders are git-ignored.
 
 Results are written to `eval/results/` (`results.md`, `sweep.png`, per-clip CSVs)
 
