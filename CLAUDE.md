@@ -62,6 +62,17 @@ Current work: adding Jev (TypeSafe AI's turn-end model) to cut reason-slot cut-o
 - Fluent callers must not get slower: fluent median ≤ 900 ms.
 - Report results honestly. Never hide misses, no-END clips or Jev fallbacks.
 
+## Tests (interview time limit)
+
+- Per ticket, write the smallest set that proves it: about 6–8 tests, not every variation.
+- Always include these four:
+  1. Core behaviour: the main thing the ticket adds works.
+  2. Safety: the turn never ends sooner than without the change, checked on every slot (one parametrised test).
+  3. Scope: no effect where it shouldn't apply (other slots, None/empty transcript).
+  4. Fallback: on failure or no key, behaviour is exactly today's.
+- Use parametrize to cover several cases in one test instead of near-duplicate tests.
+- List further tests as "would add" in one line each; don't write them unless I ask.
+
 ## Out of scope (don't build unless I ask)
 
 Barge-in, SEP-28k evaluation (ticket 10), business dashboard, other LLM features, Piper TTS.
